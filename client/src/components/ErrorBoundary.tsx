@@ -5,6 +5,7 @@
 
 import React, { Component, ReactNode } from 'react';
 import { Icon } from './Icon';
+import { getEmergencyContact } from '@/utils/emergencyNumbers';
 
 interface ErrorBoundaryProps {
     children: ReactNode;
@@ -94,26 +95,29 @@ export function withErrorBoundary<P extends object>(
 /**
  * Feature-specific error boundaries for isolated failure containment
  */
-export const SOSErrorBoundary: React.FC<{ children: ReactNode }> = ({ children }) => (
-    <ErrorBoundary
-        featureName="Emergency SOS"
-        fallback={
-            <div className="error-boundary-fallback sos-error">
-                <div className="error-content">
-                    <Icon name="warning" size="xl" className="error-icon" />
-                    <h3>SOS Feature Unavailable</h3>
-                    <p>Please call emergency services directly if you need immediate help.</p>
-                    <a href="tel:911" className="btn btn-sos">
-                        <Icon name="phone" size="lg" />
-                        <span>Call Emergency</span>
-                    </a>
+export const SOSErrorBoundary: React.FC<{ children: ReactNode }> = ({ children }) => {
+    const emergency = getEmergencyContact();
+    return (
+        <ErrorBoundary
+            featureName="Emergency SOS"
+            fallback={
+                <div className="error-boundary-fallback sos-error">
+                    <div className="error-content">
+                        <Icon name="warning" size="xl" className="error-icon" />
+                        <h3>SOS Feature Unavailable</h3>
+                        <p>Please call emergency services directly if you need immediate help.</p>
+                        <a href={`tel:${emergency.tel}`} className="btn btn-sos" aria-label={`Call ${emergency.label}`}>
+                            <Icon name="phone" size="lg" />
+                            <span>Call {emergency.label}</span>
+                        </a>
+                    </div>
                 </div>
-            </div>
-        }
-    >
-        {children}
-    </ErrorBoundary>
-);
+            }
+        >
+            {children}
+        </ErrorBoundary>
+    );
+};
 
 export const DocumentsErrorBoundary: React.FC<{ children: ReactNode }> = ({ children }) => (
     <ErrorBoundary featureName="Document Vault">{children}</ErrorBoundary>

@@ -108,6 +108,57 @@ router.post('/', async (req: Request, res: Response) => {
 });
 
 /**
+ * PUT /api/contacts/reorder
+ * Reorder trusted contacts
+ * Requirements: 2.4 - persist order for sequential alert delivery
+ *
+ * Declared BEFORE /:contactId so Express's first-match doesn't route
+ * "reorder" into the dynamic param.
+ */
+router.put('/reorder', async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'User not authenticated' },
+      });
+    }
+
+    const { orderedIds } = req.body;
+
+    if (!orderedIds || !Array.isArray(orderedIds)) {
+      return res.status(400).json({
+        success: false,
+        error: { code: 'INVALID_INPUT', message: 'orderedIds must be an array of contact IDs' },
+      });
+    }
+
+    const result = await contactsService.reorderContacts(userId, orderedIds);
+
+    if (!result.success) {
+      return res.status(400).json({
+        success: false,
+        error: { code: result.error, message: result.message },
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: result.message,
+      data: { contacts: result.contacts },
+    });
+  } catch (error) {
+    logger.error('Reorder contacts endpoint error:', error);
+    return res.status(500).json({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' },
+    });
+  }
+});
+
+/**
  * PUT /api/contacts/:contactId
  * Update a trusted contact
  */
@@ -190,54 +241,6 @@ router.delete('/:contactId', async (req: Request, res: Response) => {
     });
   } catch (error) {
     logger.error('Remove contact endpoint error:', error);
-    return res.status(500).json({
-      success: false,
-      error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' },
-    });
-  }
-});
-
-/**
- * PUT /api/contacts/reorder
- * Reorder trusted contacts
- * Requirements: 2.4 - persist order for sequential alert delivery
- */
-router.put('/reorder', async (req: Request, res: Response) => {
-  try {
-    const userId = req.user?.userId;
-
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        error: { code: 'UNAUTHORIZED', message: 'User not authenticated' },
-      });
-    }
-
-    const { orderedIds } = req.body;
-
-    if (!orderedIds || !Array.isArray(orderedIds)) {
-      return res.status(400).json({
-        success: false,
-        error: { code: 'INVALID_INPUT', message: 'orderedIds must be an array of contact IDs' },
-      });
-    }
-
-    const result = await contactsService.reorderContacts(userId, orderedIds);
-
-    if (!result.success) {
-      return res.status(400).json({
-        success: false,
-        error: { code: result.error, message: result.message },
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: result.message,
-      data: { contacts: result.contacts },
-    });
-  } catch (error) {
-    logger.error('Reorder contacts endpoint error:', error);
     return res.status(500).json({
       success: false,
       error: { code: 'INTERNAL_ERROR', message: 'An unexpected error occurred' },

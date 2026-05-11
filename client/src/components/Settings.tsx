@@ -4,9 +4,12 @@
  */
 
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate, NavLink } from 'react-router-dom';
 import { Icon } from './Icon';
 import { useI18n } from '@/hooks';
 import type { SupportedLanguage } from '@/services/i18n.service';
+import { authApi } from '@/services/auth-api.service';
+import { useAuthStore } from '@/store/auth';
 
 interface UserSettings {
   language: string;
@@ -38,6 +41,20 @@ type SettingSection = 'language' | 'notifications' | 'privacy' | 'account';
 
 const Settings: React.FC<SettingsProps> = ({ userId: _userId }) => {
   const { t, language, changeLanguage, availableLanguages } = useI18n();
+  const navigate = useNavigate();
+  const isAuthenticated = useAuthStore((state) => !!state.accessToken);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const handleLogout = useCallback(async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await authApi.logout();
+      navigate('/auth/login', { replace: true });
+    } finally {
+      setLoggingOut(false);
+    }
+  }, [loggingOut, navigate]);
   
   const [settings, setSettings] = useState<UserSettings>({
     language: language,
@@ -410,6 +427,37 @@ const Settings: React.FC<SettingsProps> = ({ userId: _userId }) => {
               <Icon name="manage_accounts" size="lg" />
               <h3>{t('settings.accountManagement')}</h3>
             </div>
+
+            {isAuthenticated ? (
+              <div className="setting-card">
+                <div className="card-header">
+                  <Icon name="logout" size="md" />
+                  <h4>Sign out</h4>
+                </div>
+                <p>Sign out of this device. Your data stays on the server.</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                >
+                  <Icon name={loggingOut ? 'sync' : 'logout'} size="md" spin={loggingOut} />
+                  {loggingOut ? 'Signing out…' : 'Sign out'}
+                </button>
+              </div>
+            ) : (
+              <div className="setting-card">
+                <div className="card-header">
+                  <Icon name="login" size="md" />
+                  <h4>Sign in</h4>
+                </div>
+                <p>Sign in to sync your data across devices.</p>
+                <NavLink to="/auth/login" className="btn btn-primary">
+                  <Icon name="login" size="md" />
+                  Sign in
+                </NavLink>
+              </div>
+            )}
 
             <div className="setting-card">
               <div className="card-header">

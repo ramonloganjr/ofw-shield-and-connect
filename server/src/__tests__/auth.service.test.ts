@@ -94,53 +94,49 @@ describe('Authentication Flows Unit Tests', () => {
     const testUserId = 'user-123';
     const testPhone = '+639123456789';
 
-    it('should generate token pair on successful login', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
-      
+    it('should generate token pair on successful login', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
+
       expect(tokens.accessToken).toBeDefined();
       expect(tokens.refreshToken).toBeDefined();
       expect(tokens.accessTokenExpiresAt).toBeInstanceOf(Date);
       expect(tokens.refreshTokenExpiresAt).toBeInstanceOf(Date);
     });
 
-    it('should verify access token contains correct user info', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should verify access token contains correct user info', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
       const result = jwtService.verifyAccessToken(tokens.accessToken);
-      
+
       expect(result.valid).toBe(true);
       expect(result.payload?.userId).toBe(testUserId);
       expect(result.payload?.phone).toBe(testPhone);
     });
 
-    it('should allow token refresh with valid refresh token', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
-      const result = jwtService.refreshTokens(tokens.refreshToken);
-      
+    it('should allow token refresh with valid refresh token', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
+      const result = await jwtService.refreshTokens(tokens.refreshToken);
+
       expect(result.success).toBe(true);
       expect(result.tokens?.accessToken).toBeDefined();
       expect(result.tokens?.refreshToken).toBeDefined();
     });
 
-    it('should revoke tokens on logout', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
-      
-      // Revoke all tokens
-      jwtService.revokeAllUserTokens(testUserId);
-      
-      // Refresh should fail after revocation
-      const result = jwtService.refreshTokens(tokens.refreshToken);
+    it('should revoke tokens on logout', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
+
+      await jwtService.revokeAllUserTokens(testUserId);
+
+      const result = await jwtService.refreshTokens(tokens.refreshToken);
       expect(result.success).toBe(false);
     });
 
-    it('should detect token reuse (security)', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
-      
-      // First refresh succeeds
-      const firstRefresh = jwtService.refreshTokens(tokens.refreshToken);
+    it('should detect token reuse (security)', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
+
+      const firstRefresh = await jwtService.refreshTokens(tokens.refreshToken);
       expect(firstRefresh.success).toBe(true);
-      
-      // Second refresh with same token fails (reuse detection)
-      const secondRefresh = jwtService.refreshTokens(tokens.refreshToken);
+
+      const secondRefresh = await jwtService.refreshTokens(tokens.refreshToken);
       expect(secondRefresh.success).toBe(false);
       expect(secondRefresh.error).toBe('TOKEN_REUSED');
     });

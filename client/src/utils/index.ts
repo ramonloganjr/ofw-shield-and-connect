@@ -1,5 +1,7 @@
 // Utility functions for OFW Shield & Connect
 
+export { getEmergencyContact, setEmergencyCountry } from './emergencyNumbers';
+
 export const formatDate = (date: Date): string => {
   return new Intl.DateTimeFormat('en-US', {
     year: 'numeric',

@@ -5,10 +5,16 @@ node_modules/
 dist/
 build/
 
-# Environment files
+# Environment files (always ignore real env files; *.example files are committed)
 .env
 .env.local
+.env.development
+.env.production
+.env.staging
+.env.test
 .env.*.local
+!.env.example
+!.env.*.example
 
 # IDE
 .idea/

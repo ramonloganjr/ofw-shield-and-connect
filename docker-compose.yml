@@ -44,22 +44,22 @@ services:
       - ofw-network
     restart: unless-stopped
 
-  # MongoDB
+  # MongoDB — mongo:7 ships mongosh; 6.0 does not. Pin to 7 for healthcheck compatibility.
   mongodb:
-    image: mongo:6.0
+    image: mongo:7
     container_name: ofw-shield-mongodb
     volumes:
       - mongodb_data:/data/db
       - ./mongo-init.js:/docker-entrypoint-initdb.d/mongo-init.js:ro
     environment:
       - MONGO_INITDB_ROOT_USERNAME=admin
-      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:-changeme}
+      - MONGO_INITDB_ROOT_PASSWORD=${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD must be set}
       - MONGO_INITDB_DATABASE=ofw-shield
     networks:
       - ofw-network
     restart: unless-stopped
     healthcheck:
-      test: echo 'db.runCommand("ping").ok' | mongosh localhost:27017/test --quiet
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand('ping').ok"]
       interval: 10s
       timeout: 10s
       retries: 5

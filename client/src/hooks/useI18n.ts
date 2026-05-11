@@ -6,7 +6,7 @@
  * Requirements: 14.4 - Persist language preference across sessions
  */
 
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useEffect, useCallback, useMemo } from 'react';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { i18nService, type SupportedLanguage } from '@/services/i18n.service';
@@ -39,14 +39,12 @@ export const useLanguageStore = create<LanguageState>()(
  */
 export function useI18n() {
   const { language, setLanguage: setStoreLanguage, isInitialized, setInitialized } = useLanguageStore();
-  const [, forceUpdate] = useState({});
 
   // Initialize i18n service on mount
   useEffect(() => {
     const initI18n = async () => {
       if (!isInitialized) {
         await i18nService.initialize();
-        // Sync store with persisted language from i18n service
         const persistedLang = i18nService.getCurrentLanguage();
         if (persistedLang !== language) {
           setStoreLanguage(persistedLang);
@@ -57,35 +55,38 @@ export function useI18n() {
     initI18n();
   }, [isInitialized, language, setStoreLanguage, setInitialized]);
 
-  // Subscribe to language changes from i18n service
+  // Subscribe to language changes from the i18n service. The store update
+  // re-renders all subscribers — no manual forceUpdate needed.
   useEffect(() => {
     const unsubscribe = i18nService.onLanguageChange((newLang) => {
       setStoreLanguage(newLang);
-      forceUpdate({});
     });
     return unsubscribe;
   }, [setStoreLanguage]);
 
-  // Change language handler
   const changeLanguage = useCallback(async (newLanguage: SupportedLanguage) => {
     await i18nService.setLanguage(newLanguage);
     setStoreLanguage(newLanguage);
   }, [setStoreLanguage]);
 
-  // Translation function
-  const t = useCallback((key: string, params?: Record<string, string>): string => {
-    return i18nService.translate(key, params);
-  }, []);
+  // `t` is rebuilt whenever `language` changes so consumers get a new function
+  // reference and React knows to re-render. The translate() call itself reads
+  // the latest language from the service.
+  const t = useCallback(
+    (key: string, params?: Record<string, string>): string =>
+      i18nService.translate(key, params),
+    [language]
+  );
 
-  // Get available languages
-  const availableLanguages = useMemo(() => {
-    return i18nService.getAvailableLanguages();
-  }, []);
+  const availableLanguages = useMemo(
+    () => i18nService.getAvailableLanguages(),
+    []
+  );
 
-  // Get text direction
-  const direction = useMemo(() => {
-    return i18nService.getDirection();
-  }, [language]);
+  const direction = useMemo(
+    () => i18nService.getDirection(),
+    [language]
+  );
 
   return {
     language,

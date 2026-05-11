@@ -106,7 +106,7 @@ class AuthService {
       await otpService.invalidate(normalizedPhone, 'registration');
 
       // Generate JWT tokens
-      const tokens = jwtService.generateTokenPair(user._id.toString(), user.phone);
+      const tokens = await jwtService.generateTokenPair(user._id.toString(), user.phone);
 
       logger.info(`User registered: ${normalizedPhone.slice(-4).padStart(normalizedPhone.length, '*')}`);
 
@@ -216,7 +216,7 @@ class AuthService {
       await user.save();
 
       // Generate JWT tokens
-      const tokens = jwtService.generateTokenPair(user._id.toString(), user.phone);
+      const tokens = await jwtService.generateTokenPair(user._id.toString(), user.phone);
 
       logger.info(`User logged in: ${normalizedPhone.slice(-4).padStart(normalizedPhone.length, '*')}`);
 
@@ -274,7 +274,7 @@ class AuthService {
    */
   async refreshTokens(refreshToken: string): Promise<RefreshResult> {
     try {
-      const result = jwtService.refreshTokens(refreshToken);
+      const result = await jwtService.refreshTokens(refreshToken);
 
       if (!result.success) {
         let message = 'Failed to refresh tokens';
@@ -315,7 +315,7 @@ class AuthService {
    */
   async logout(userId: string): Promise<LogoutResult> {
     try {
-      jwtService.revokeAllUserTokens(userId);
+      await jwtService.revokeAllUserTokens(userId);
 
       logger.info(`User logged out: ${userId}`);
 
@@ -384,7 +384,7 @@ class AuthService {
       await otpService.invalidate(normalizedPhone, 'pin_reset');
 
       // Revoke all existing tokens for security
-      jwtService.revokeAllUserTokens(user._id.toString());
+      await jwtService.revokeAllUserTokens(user._id.toString());
 
       logger.info(`PIN reset for user: ${normalizedPhone.slice(-4).padStart(normalizedPhone.length, '*')}`);
 

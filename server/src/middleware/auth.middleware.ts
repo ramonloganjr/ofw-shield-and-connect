@@ -42,14 +42,14 @@ export function authenticate(req: Request, res: Response, next: NextFunction): v
   const result = jwtService.verifyAccessToken(token);
 
   if (!result.valid) {
-    const statusCode = result.error === 'TOKEN_EXPIRED' ? 401 : 401;
-    res.status(statusCode).json({
+    const expired = result.error === 'TOKEN_EXPIRED';
+    res.status(401).json({
       success: false,
       error: {
         code: result.error,
-        message: result.error === 'TOKEN_EXPIRED' 
-          ? 'Access token has expired' 
-          : 'Invalid authentication token',
+        message: expired ? 'Access token has expired' : 'Invalid authentication token',
+        // Hint to clients: refresh is worth attempting only when expired
+        refreshable: expired,
       },
     });
     return;

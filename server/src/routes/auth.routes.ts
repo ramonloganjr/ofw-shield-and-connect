@@ -3,32 +3,56 @@ import otpService, { OTPPurpose } from '../services/otp.service';
 import authService from '../services/auth.service';
 import biometricService from '../services/biometric.service';
 import { authenticate } from '../middleware/auth.middleware';
+import {
+  validateBody,
+  validateQuery,
+  otpSendSchema,
+  otpVerifySchema,
+  checkPhoneSchema,
+  registerSchema,
+  loginSchema,
+  refreshTokenSchema,
+} from '../middleware/validate';
+import {
+  otpRequestLimiter,
+  otpVerifyLimiter,
+  loginLimiter,
+  registerLimiter,
+  refreshLimiter,
+  checkPhoneLimiter,
+} from '../middleware/rateLimiters';
+import { z } from 'zod';
+import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/types';
 import { logger } from '../utils/logger';
 
 const router = Router();
+
+const phoneSchemaQuery = z.object({ phone: z.string().min(1) });
+const pinResetSchema = z.object({
+  phone: z.string().min(1),
+  newPin: z.string().min(6).max(6),
+});
+const biometricVerifySchema = z.object({
+  response: z.unknown().refine((v) => v !== null && typeof v === 'object', {
+    message: 'Authentication response is required',
+  }),
+});
+const biometricAuthOptionsSchema = z.object({ phone: z.string().min(1) });
+const biometricAuthVerifySchema = z.object({
+  phone: z.string().min(1),
+  response: z.unknown().refine((v) => v !== null && typeof v === 'object', {
+    message: 'Authentication response is required',
+  }),
+});
 
 /**
  * POST /api/auth/otp/send
  * Send OTP to phone number for verification
  */
-router.post('/otp/send', async (req: Request, res: Response) => {
+router.post('/otp/send', otpRequestLimiter, validateBody(otpSendSchema), async (req: Request, res: Response) => {
   try {
-    const { phone, purpose } = req.body;
-
-    // Validate required fields
-    if (!phone) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_PHONE',
-          message: 'Phone number is required',
-        },
-      });
-    }
-
-    // Validate purpose
-    const validPurposes: OTPPurpose[] = ['registration', 'login', 'pin_reset'];
-    const otpPurpose: OTPPurpose = validPurposes.includes(purpose) ? purpose : 'registration';
+    const { phone, purpose } = req.body as { phone: string; purpose?: OTPPurpose };
+    const otpPurpose: OTPPurpose = purpose || 'registration';
 
     // Generate and send OTP
     const result = await otpService.generateAndSend(phone, otpPurpose);
@@ -67,24 +91,10 @@ router.post('/otp/send', async (req: Request, res: Response) => {
  * POST /api/auth/otp/verify
  * Verify OTP code
  */
-router.post('/otp/verify', async (req: Request, res: Response) => {
+router.post('/otp/verify', otpVerifyLimiter, validateBody(otpVerifySchema), async (req: Request, res: Response) => {
   try {
-    const { phone, code, purpose } = req.body;
-
-    // Validate required fields
-    if (!phone || !code) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_FIELDS',
-          message: 'Phone number and verification code are required',
-        },
-      });
-    }
-
-    // Validate purpose
-    const validPurposes: OTPPurpose[] = ['registration', 'login', 'pin_reset'];
-    const otpPurpose: OTPPurpose = validPurposes.includes(purpose) ? purpose : 'registration';
+    const { phone, code, purpose } = req.body as { phone: string; code: string; purpose?: OTPPurpose };
+    const otpPurpose: OTPPurpose = purpose || 'registration';
 
     // Verify OTP
     const result = await otpService.verify(phone, code, otpPurpose);
@@ -123,24 +133,10 @@ router.post('/otp/verify', async (req: Request, res: Response) => {
  * POST /api/auth/otp/resend
  * Resend OTP to phone number
  */
-router.post('/otp/resend', async (req: Request, res: Response) => {
+router.post('/otp/resend', otpRequestLimiter, validateBody(otpSendSchema), async (req: Request, res: Response) => {
   try {
-    const { phone, purpose } = req.body;
-
-    // Validate required fields
-    if (!phone) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_PHONE',
-          message: 'Phone number is required',
-        },
-      });
-    }
-
-    // Validate purpose
-    const validPurposes: OTPPurpose[] = ['registration', 'login', 'pin_reset'];
-    const otpPurpose: OTPPurpose = validPurposes.includes(purpose) ? purpose : 'registration';
+    const { phone, purpose } = req.body as { phone: string; purpose?: OTPPurpose };
+    const otpPurpose: OTPPurpose = purpose || 'registration';
 
     // Invalidate existing OTPs and generate new one
     await otpService.invalidate(phone, otpPurpose);
@@ -181,22 +177,9 @@ router.post('/otp/resend', async (req: Request, res: Response) => {
  * Register a new user with verified phone and PIN
  * Requirements: 13.1 - verify phone via SMS OTP and require 6-digit PIN
  */
-router.post('/register', async (req: Request, res: Response) => {
+router.post('/register', registerLimiter, validateBody(registerSchema), async (req: Request, res: Response) => {
   try {
-    const { phone, pin } = req.body;
-
-    // Validate required fields
-    if (!phone || !pin) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_FIELDS',
-          message: 'Phone number and PIN are required',
-        },
-      });
-    }
-
-    // Register user
+    const { phone, pin } = req.body as { phone: string; pin: string };
     const result = await authService.register(phone, pin);
 
     if (!result.success) {
@@ -235,22 +218,9 @@ router.post('/register', async (req: Request, res: Response) => {
  * Login user with phone and PIN
  * Requirements: 13.2 - validate credentials within 3 seconds
  */
-router.post('/login', async (req: Request, res: Response) => {
+router.post('/login', loginLimiter, validateBody(loginSchema), async (req: Request, res: Response) => {
   try {
-    const { phone, pin } = req.body;
-
-    // Validate required fields
-    if (!phone || !pin) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_FIELDS',
-          message: 'Phone number and PIN are required',
-        },
-      });
-    }
-
-    // Login user
+    const { phone, pin } = req.body as { phone: string; pin: string };
     const result = await authService.login(phone, pin);
 
     if (!result.success) {
@@ -294,20 +264,9 @@ router.post('/login', async (req: Request, res: Response) => {
  * POST /api/auth/check-phone
  * Check if a phone number is already registered
  */
-router.post('/check-phone', async (req: Request, res: Response) => {
+router.post('/check-phone', checkPhoneLimiter, validateBody(checkPhoneSchema), async (req: Request, res: Response) => {
   try {
-    const { phone } = req.body;
-
-    if (!phone) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_PHONE',
-          message: 'Phone number is required',
-        },
-      });
-    }
-
+    const { phone } = req.body as { phone: string };
     const isRegistered = await authService.isPhoneRegistered(phone);
 
     return res.status(200).json({
@@ -333,20 +292,9 @@ router.post('/check-phone', async (req: Request, res: Response) => {
  * Refresh access token using refresh token
  * Requirements: 13.2 - maintain secure session with token rotation
  */
-router.post('/refresh', async (req: Request, res: Response) => {
+router.post('/refresh', refreshLimiter, validateBody(refreshTokenSchema), async (req: Request, res: Response) => {
   try {
-    const { refreshToken } = req.body;
-
-    if (!refreshToken) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_REFRESH_TOKEN',
-          message: 'Refresh token is required',
-        },
-      });
-    }
-
+    const { refreshToken } = req.body as { refreshToken: string };
     const result = await authService.refreshTokens(refreshToken);
 
     if (!result.success) {
@@ -538,32 +486,23 @@ router.post('/biometric/register/options', authenticate, async (req: Request, re
  * Requirements: 13.3 - biometric authentication setup
  * Requires authentication
  */
-router.post('/biometric/register/verify', authenticate, async (req: Request, res: Response) => {
-  try {
-    const userId = req.user?.userId;
-    const { response } = req.body;
+router.post(
+  '/biometric/register/verify',
+  authenticate,
+  validateBody(biometricVerifySchema),
+  async (req: Request, res: Response) => {
+    try {
+      const userId = req.user?.userId;
+      const { response } = req.body as { response: RegistrationResponseJSON };
 
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        error: {
-          code: 'UNAUTHORIZED',
-          message: 'User not authenticated',
-        },
-      });
-    }
+      if (!userId) {
+        return res.status(401).json({
+          success: false,
+          error: { code: 'UNAUTHORIZED', message: 'User not authenticated' },
+        });
+      }
 
-    if (!response) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_RESPONSE',
-          message: 'Registration response is required',
-        },
-      });
-    }
-
-    const result = await biometricService.verifyRegistration(userId, response);
+      const result = await biometricService.verifyRegistration(userId, response);
 
     if (!result.success) {
       return res.status(400).json({
@@ -596,20 +535,9 @@ router.post('/biometric/register/verify', authenticate, async (req: Request, res
  * Generate WebAuthn authentication options
  * Requirements: 13.3 - biometric login
  */
-router.post('/biometric/authenticate/options', async (req: Request, res: Response) => {
+router.post('/biometric/authenticate/options', validateBody(biometricAuthOptionsSchema), async (req: Request, res: Response) => {
   try {
-    const { phone } = req.body;
-
-    if (!phone) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_PHONE',
-          message: 'Phone number is required',
-        },
-      });
-    }
-
+    const { phone } = req.body as { phone: string };
     const result = await biometricService.generateAuthenticationOptions(phone);
 
     if (!result.success) {
@@ -646,20 +574,9 @@ router.post('/biometric/authenticate/options', async (req: Request, res: Respons
  * Verify WebAuthn authentication response and login
  * Requirements: 13.3 - accept fingerprint or face recognition as alternative to PIN
  */
-router.post('/biometric/authenticate/verify', async (req: Request, res: Response) => {
+router.post('/biometric/authenticate/verify', loginLimiter, validateBody(biometricAuthVerifySchema), async (req: Request, res: Response) => {
   try {
-    const { phone, response } = req.body;
-
-    if (!phone || !response) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_FIELDS',
-          message: 'Phone number and authentication response are required',
-        },
-      });
-    }
-
+    const { phone, response } = req.body as { phone: string; response: AuthenticationResponseJSON };
     const result = await biometricService.verifyAuthentication(phone, response);
 
     if (!result.success) {
@@ -750,20 +667,9 @@ router.post('/biometric/disable', authenticate, async (req: Request, res: Respon
  * GET /api/auth/biometric/status
  * Check if biometric is enabled for a phone number
  */
-router.get('/biometric/status', async (req: Request, res: Response) => {
+router.get('/biometric/status', validateQuery(phoneSchemaQuery), async (req: Request, res: Response) => {
   try {
-    const { phone } = req.query;
-
-    if (!phone || typeof phone !== 'string') {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_PHONE',
-          message: 'Phone number is required',
-        },
-      });
-    }
-
+    const phone = (req.query as { phone: string }).phone;
     const enabled = await biometricService.isBiometricEnabled(phone);
 
     return res.status(200).json({
@@ -789,22 +695,9 @@ router.get('/biometric/status', async (req: Request, res: Response) => {
  * Reset PIN with phone re-verification
  * Requirements: 13.5 - initiate phone number re-verification before allowing PIN reset
  */
-router.post('/pin/reset', async (req: Request, res: Response) => {
+router.post('/pin/reset', loginLimiter, validateBody(pinResetSchema), async (req: Request, res: Response) => {
   try {
-    const { phone, newPin } = req.body;
-
-    // Validate required fields
-    if (!phone || !newPin) {
-      return res.status(400).json({
-        success: false,
-        error: {
-          code: 'MISSING_FIELDS',
-          message: 'Phone number and new PIN are required',
-        },
-      });
-    }
-
-    // Reset PIN
+    const { phone, newPin } = req.body as { phone: string; newPin: string };
     const result = await authService.resetPin(phone, newPin);
 
     if (!result.success) {

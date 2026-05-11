@@ -1,12 +1,17 @@
 import jwtService from '../services/jwt.service';
+import { __resetRefreshTokenStoreForTests } from '../services/refresh-token-store';
 
 describe('JWT Service', () => {
   const testUserId = 'test-user-123';
   const testPhone = '+639123456789';
 
+  beforeEach(() => {
+    __resetRefreshTokenStoreForTests();
+  });
+
   describe('generateTokenPair', () => {
-    it('should generate valid access and refresh tokens', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should generate valid access and refresh tokens', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
 
       expect(tokens).toHaveProperty('accessToken');
       expect(tokens).toHaveProperty('refreshToken');
@@ -17,8 +22,8 @@ describe('JWT Service', () => {
       expect(tokens.accessToken).not.toBe(tokens.refreshToken);
     });
 
-    it('should set expiration dates in the future', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should set expiration dates in the future', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
       const now = new Date();
 
       expect(tokens.accessTokenExpiresAt.getTime()).toBeGreaterThan(now.getTime());
@@ -30,8 +35,8 @@ describe('JWT Service', () => {
   });
 
   describe('verifyAccessToken', () => {
-    it('should verify a valid access token', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should verify a valid access token', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
       const result = jwtService.verifyAccessToken(tokens.accessToken);
 
       expect(result.valid).toBe(true);
@@ -48,8 +53,8 @@ describe('JWT Service', () => {
       expect(result.error).toBe('INVALID_TOKEN');
     });
 
-    it('should reject a refresh token used as access token', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should reject a refresh token used as access token', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
       const result = jwtService.verifyAccessToken(tokens.refreshToken);
 
       expect(result.valid).toBe(false);
@@ -57,8 +62,8 @@ describe('JWT Service', () => {
   });
 
   describe('verifyRefreshToken', () => {
-    it('should verify a valid refresh token', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should verify a valid refresh token', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
       const result = jwtService.verifyRefreshToken(tokens.refreshToken);
 
       expect(result.valid).toBe(true);
@@ -70,8 +75,8 @@ describe('JWT Service', () => {
       expect(result.family).toBeDefined();
     });
 
-    it('should reject an access token used as refresh token', () => {
-      const tokens = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should reject an access token used as refresh token', async () => {
+      const tokens = await jwtService.generateTokenPair(testUserId, testPhone);
       const result = jwtService.verifyRefreshToken(tokens.accessToken);
 
       expect(result.valid).toBe(false);
@@ -79,9 +84,9 @@ describe('JWT Service', () => {
   });
 
   describe('refreshTokens', () => {
-    it('should generate new token pair with valid refresh token', () => {
-      const originalTokens = jwtService.generateTokenPair(testUserId, testPhone);
-      const result = jwtService.refreshTokens(originalTokens.refreshToken);
+    it('should generate new token pair with valid refresh token', async () => {
+      const originalTokens = await jwtService.generateTokenPair(testUserId, testPhone);
+      const result = await jwtService.refreshTokens(originalTokens.refreshToken);
 
       expect(result.success).toBe(true);
       expect(result.tokens).toBeDefined();
@@ -89,21 +94,21 @@ describe('JWT Service', () => {
       expect(result.tokens?.refreshToken).not.toBe(originalTokens.refreshToken);
     });
 
-    it('should invalidate old refresh token after rotation', () => {
-      const originalTokens = jwtService.generateTokenPair(testUserId, testPhone);
-      
+    it('should invalidate old refresh token after rotation', async () => {
+      const originalTokens = await jwtService.generateTokenPair(testUserId, testPhone);
+
       // First refresh should succeed
-      const firstRefresh = jwtService.refreshTokens(originalTokens.refreshToken);
+      const firstRefresh = await jwtService.refreshTokens(originalTokens.refreshToken);
       expect(firstRefresh.success).toBe(true);
 
       // Second refresh with same token should fail (token reuse detection)
-      const secondRefresh = jwtService.refreshTokens(originalTokens.refreshToken);
+      const secondRefresh = await jwtService.refreshTokens(originalTokens.refreshToken);
       expect(secondRefresh.success).toBe(false);
       expect(secondRefresh.error).toBe('TOKEN_REUSED');
     });
 
-    it('should reject invalid refresh token', () => {
-      const result = jwtService.refreshTokens('invalid-token');
+    it('should reject invalid refresh token', async () => {
+      const result = await jwtService.refreshTokens('invalid-token');
 
       expect(result.success).toBe(false);
       expect(result.error).toBe('INVALID_TOKEN');
@@ -111,16 +116,16 @@ describe('JWT Service', () => {
   });
 
   describe('revokeAllUserTokens', () => {
-    it('should revoke all tokens for a user', () => {
-      const tokens1 = jwtService.generateTokenPair(testUserId, testPhone);
-      const tokens2 = jwtService.generateTokenPair(testUserId, testPhone);
+    it('should revoke all tokens for a user', async () => {
+      const tokens1 = await jwtService.generateTokenPair(testUserId, testPhone);
+      const tokens2 = await jwtService.generateTokenPair(testUserId, testPhone);
 
       // Revoke all tokens
-      jwtService.revokeAllUserTokens(testUserId);
+      await jwtService.revokeAllUserTokens(testUserId);
 
       // Both refresh tokens should now fail
-      const result1 = jwtService.refreshTokens(tokens1.refreshToken);
-      const result2 = jwtService.refreshTokens(tokens2.refreshToken);
+      const result1 = await jwtService.refreshTokens(tokens1.refreshToken);
+      const result2 = await jwtService.refreshTokens(tokens2.refreshToken);
 
       expect(result1.success).toBe(false);
       expect(result2.success).toBe(false);

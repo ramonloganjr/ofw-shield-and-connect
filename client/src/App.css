@@ -3436,6 +3436,14 @@ img, svg, .icon {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* The SOS pulse is informational, not decorative — replace it with a static glow
+     so users with vestibular sensitivities still see the affordance. */
+  .btn-sos-large {
+    animation: none !important;
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0.25), var(--shadow-sos);
   }
 }
 

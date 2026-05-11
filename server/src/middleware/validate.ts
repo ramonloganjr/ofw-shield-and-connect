@@ -85,6 +85,23 @@ export const languageCodeSchema = z.enum([
 
 // ===== Request Schemas =====
 
+export const otpPurposeSchema = z.enum(['registration', 'login', 'pin_reset']);
+
+export const otpSendSchema = z.object({
+    phone: phoneSchema,
+    purpose: otpPurposeSchema.optional(),
+});
+
+export const otpVerifySchema = z.object({
+    phone: phoneSchema,
+    code: z.string().regex(/^\d{4,8}$/, 'Verification code must be 4-8 digits'),
+    purpose: otpPurposeSchema.optional(),
+});
+
+export const checkPhoneSchema = z.object({
+    phone: phoneSchema,
+});
+
 export const registerSchema = z.object({
     phone: phoneSchema,
     pin: pinSchema,

@@ -244,6 +244,48 @@ router.get('/active', authenticate, async (req: Request, res: Response) => {
 });
 
 /**
+ * GET /api/sos/history
+ * Get SOS alert history for current user
+ *
+ * Note: declared BEFORE /:alertId so Express's first-match router doesn't
+ * route /history into the dynamic param.
+ */
+router.get('/history', authenticate, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.userId;
+    const limit = Math.min(parseInt(req.query.limit as string) || 10, 50);
+    const skip = parseInt(req.query.skip as string) || 0;
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        error: { code: 'UNAUTHORIZED', message: 'User not authenticated' },
+      });
+    }
+
+    const alerts = await sosService.getAlertHistory(userId, limit, skip);
+
+    return res.json({
+      success: true,
+      data: alerts.map((alert) => ({
+        alertId: alert._id,
+        status: alert.status,
+        activatedAt: alert.activatedAt,
+        resolvedAt: alert.resolvedAt,
+        cancelledAt: alert.cancelledAt,
+        notifiedContacts: alert.notifiedContacts.length,
+      })),
+    });
+  } catch (error) {
+    logger.error('Get alert history error:', error);
+    return res.status(500).json({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Failed to get alert history' },
+    });
+  }
+});
+
+/**
  * GET /api/sos/:alertId
  * Get SOS alert details
  */
@@ -277,45 +319,6 @@ router.get('/:alertId', authenticate, async (req: Request, res: Response) => {
     return res.status(500).json({
       success: false,
       error: { code: 'INTERNAL_ERROR', message: 'Failed to get alert' },
-    });
-  }
-});
-
-/**
- * GET /api/sos/history
- * Get SOS alert history for current user
- */
-router.get('/history', authenticate, async (req: Request, res: Response) => {
-  try {
-    const userId = req.user?.userId;
-    const limit = Math.min(parseInt(req.query.limit as string) || 10, 50);
-    const skip = parseInt(req.query.skip as string) || 0;
-
-    if (!userId) {
-      return res.status(401).json({
-        success: false,
-        error: { code: 'UNAUTHORIZED', message: 'User not authenticated' },
-      });
-    }
-
-    const alerts = await sosService.getAlertHistory(userId, limit, skip);
-
-    return res.json({
-      success: true,
-      data: alerts.map((alert) => ({
-        alertId: alert._id,
-        status: alert.status,
-        activatedAt: alert.activatedAt,
-        resolvedAt: alert.resolvedAt,
-        cancelledAt: alert.cancelledAt,
-        notifiedContacts: alert.notifiedContacts.length,
-      })),
-    });
-  } catch (error) {
-    logger.error('Get alert history error:', error);
-    return res.status(500).json({
-      success: false,
-      error: { code: 'INTERNAL_ERROR', message: 'Failed to get alert history' },
     });
   }
 });

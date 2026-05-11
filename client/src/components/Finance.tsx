@@ -6,6 +6,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Icon } from './Icon';
 import { useI18n } from '@/hooks';
+import { apiClient, ApiError } from '@/services/api-client';
+import { useAuthStore } from '@/store/auth';
 
 interface RemittanceService {
   id: string;
@@ -60,14 +62,45 @@ const EXPENSE_CATEGORIES = [
   { value: 'other', label: 'Other', icon: 'more_horiz' },
 ];
 
+interface ServerExpense {
+  _id?: string;
+  id?: string;
+  amount: number;
+  category: string;
+  description?: string;
+  timestamp: string | Date;
+}
+
+interface ServerSavingsGoal {
+  _id?: string;
+  id?: string;
+  name: string;
+  targetAmount: number;
+  currentAmount: number;
+  deadline?: string | Date;
+}
+
+interface ServerRemittance {
+  serviceId: string;
+  serviceName: string;
+  fee: number;
+  exchangeRate: number;
+  totalCost: number;
+  recipientReceives: number;
+  deliveryTime: string;
+  rating: number;
+}
+
 const Finance: React.FC<FinanceProps> = ({ userId: _userId }) => {
   const { t } = useI18n();
+  const isAuthenticated = useAuthStore((state) => !!state.accessToken);
   const [activeTab, setActiveTab] = useState<Tab>('remittance');
   const [remittanceAmount, setRemittanceAmount] = useState<number>(1000);
   const [remittanceServices, setRemittanceServices] = useState<RemittanceService[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [savingsGoals, setSavingsGoals] = useState<SavingsGoal[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const [expenseForm, setExpenseForm] = useState({
     amount: '',
@@ -80,24 +113,67 @@ const Finance: React.FC<FinanceProps> = ({ userId: _userId }) => {
     targetAmount: '',
   });
 
-  const loadData = useCallback(async () => {
-    setExpenses([]);
-    setSavingsGoals([]);
-  }, []);
+  const normalizeExpense = (e: ServerExpense): Expense => ({
+    id: e.id ?? e._id ?? crypto.randomUUID(),
+    amount: e.amount,
+    category: e.category,
+    description: e.description ?? '',
+    timestamp: new Date(e.timestamp),
+  });
+
+  const normalizeGoal = (g: ServerSavingsGoal): SavingsGoal => ({
+    id: g.id ?? g._id ?? crypto.randomUUID(),
+    name: g.name,
+    targetAmount: g.targetAmount,
+    currentAmount: g.currentAmount,
+    deadline: g.deadline ? new Date(g.deadline) : undefined,
+  });
+
+  const loadData = useCallback(async (signal?: AbortSignal) => {
+    if (!isAuthenticated) return;
+    setError(null);
+    try {
+      const [expensesRes, goalsRes] = await Promise.all([
+        apiClient.get<{ expenses: ServerExpense[] }>('/finance/expenses', { limit: 50 }, signal),
+        apiClient.get<{ goals: ServerSavingsGoal[] }>('/finance/goals', undefined, signal),
+      ]);
+      setExpenses((expensesRes.expenses ?? []).map(normalizeExpense));
+      setSavingsGoals((goalsRes.goals ?? []).map(normalizeGoal));
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      setError(err instanceof ApiError ? err.message : 'Could not load finance data.');
+    }
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    loadData();
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
 
   const compareRemittance = async () => {
     setIsLoading(true);
+    setError(null);
     try {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      setRemittanceServices([
-        { id: '1', name: 'Western Union', fee: 150, exchangeRate: 55.5, totalCost: 150, recipientReceives: 47175, deliveryTime: '1-2 days', rating: 4.2 },
-        { id: '2', name: 'Remitly', fee: 99, exchangeRate: 55.8, totalCost: 99, recipientReceives: 50271, deliveryTime: '1-3 days', rating: 4.5 },
-        { id: '3', name: 'Wise', fee: 75, exchangeRate: 55.9, totalCost: 75, recipientReceives: 51707, deliveryTime: '1-2 days', rating: 4.7 },
-      ]);
+      const data = await apiClient.get<{ services: ServerRemittance[] }>(
+        '/finance/remittance/compare',
+        { fromCountry: 'SG', toCountry: 'PH', amount: remittanceAmount }
+      );
+      setRemittanceServices(
+        (data.services ?? []).map((s) => ({
+          id: s.serviceId,
+          name: s.serviceName,
+          fee: s.fee,
+          exchangeRate: s.exchangeRate,
+          totalCost: s.totalCost,
+          recipientReceives: s.recipientReceives,
+          deliveryTime: s.deliveryTime,
+          rating: s.rating,
+        }))
+      );
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not compare services.');
+      setRemittanceServices([]);
     } finally {
       setIsLoading(false);
     }
@@ -105,39 +181,88 @@ const Finance: React.FC<FinanceProps> = ({ userId: _userId }) => {
 
   const addExpense = async () => {
     if (!expenseForm.amount || !expenseForm.category) return;
+    const amount = parseFloat(expenseForm.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
 
-    const expense: Expense = {
-      id: Date.now().toString(),
-      amount: parseFloat(expenseForm.amount),
+    // Optimistic insert
+    const optimistic: Expense = {
+      id: `temp-${Date.now()}`,
+      amount,
       category: expenseForm.category,
       description: expenseForm.description,
       timestamp: new Date(),
     };
-
-    setExpenses([expense, ...expenses]);
+    setExpenses((prev) => [optimistic, ...prev]);
     setExpenseForm({ amount: '', category: '', description: '' });
+
+    if (!isAuthenticated) return;
+    try {
+      const created = await apiClient.post<{ expense: ServerExpense }>('/finance/expenses', {
+        amount,
+        category: optimistic.category,
+        description: optimistic.description,
+      });
+      setExpenses((prev) =>
+        prev.map((e) => (e.id === optimistic.id ? normalizeExpense(created.expense) : e))
+      );
+    } catch (err) {
+      // Roll back
+      setExpenses((prev) => prev.filter((e) => e.id !== optimistic.id));
+      setError(err instanceof ApiError ? err.message : 'Could not save expense.');
+    }
   };
 
   const addSavingsGoal = async () => {
     if (!savingsForm.name || !savingsForm.targetAmount) return;
+    const target = parseFloat(savingsForm.targetAmount);
+    if (!Number.isFinite(target) || target <= 0) return;
 
-    const goal: SavingsGoal = {
-      id: Date.now().toString(),
+    const optimistic: SavingsGoal = {
+      id: `temp-${Date.now()}`,
       name: savingsForm.name,
-      targetAmount: parseFloat(savingsForm.targetAmount),
+      targetAmount: target,
       currentAmount: 0,
     };
-
-    setSavingsGoals([...savingsGoals, goal]);
+    setSavingsGoals((prev) => [...prev, optimistic]);
     setSavingsForm({ name: '', targetAmount: '' });
+
+    if (!isAuthenticated) return;
+    try {
+      const created = await apiClient.post<{ goal: ServerSavingsGoal }>('/finance/goals', {
+        name: optimistic.name,
+        targetAmount: optimistic.targetAmount,
+      });
+      setSavingsGoals((prev) =>
+        prev.map((g) => (g.id === optimistic.id ? normalizeGoal(created.goal) : g))
+      );
+    } catch (err) {
+      setSavingsGoals((prev) => prev.filter((g) => g.id !== optimistic.id));
+      setError(err instanceof ApiError ? err.message : 'Could not create goal.');
+    }
   };
 
-  const contributeToGoal = (goalId: string, amount: number) => {
-    setSavingsGoals(
-      savingsGoals.map((g) =>
-        g.id === goalId ? { ...g, currentAmount: g.currentAmount + amount } : g
-      )
+  const contributeToGoal = async (goalId: string, amount: number) => {
+    // Optimistic
+    setSavingsGoals((prev) =>
+      prev.map((g) => (g.id === goalId ? { ...g, currentAmount: g.currentAmount + amount } : g))
     );
+
+    if (!isAuthenticated || goalId.startsWith('temp-')) return;
+    try {
+      const updated = await apiClient.post<{ goal: ServerSavingsGoal }>(
+        `/finance/goals/${goalId}/contributions`,
+        { amount }
+      );
+      setSavingsGoals((prev) =>
+        prev.map((g) => (g.id === goalId ? normalizeGoal(updated.goal) : g))
+      );
+    } catch (err) {
+      // Roll back
+      setSavingsGoals((prev) =>
+        prev.map((g) => (g.id === goalId ? { ...g, currentAmount: g.currentAmount - amount } : g))
+      );
+      setError(err instanceof ApiError ? err.message : 'Could not record contribution.');
+    }
   };
 
   const getTotalExpenses = (): number => {
@@ -157,6 +282,12 @@ const Finance: React.FC<FinanceProps> = ({ userId: _userId }) => {
 
   return (
     <div className="finance">
+      {error && (
+        <div className="error-banner" role="alert" onClick={() => setError(null)}>
+          <Icon name="warning" size="sm" />
+          <span>{error}</span>
+        </div>
+      )}
       <div className="section-header">
         <Icon name="account_balance_wallet" size="lg" className="section-icon" />
         <h2>{t('finance.title')}</h2>

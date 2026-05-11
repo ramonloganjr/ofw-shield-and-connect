@@ -1,4 +1,4 @@
 {
-  "*.{ts,tsx}": ["eslint --fix", "prettier --write"],
-  "*.{json,md}": ["prettier --write"]
+  "*.{ts,tsx}": ["cd client && ./node_modules/.bin/eslint --fix", "cd client && ./node_modules/.bin/prettier --write"],
+  "*.{json,md}": ["cd client && ./node_modules/.bin/prettier --write"]
 }

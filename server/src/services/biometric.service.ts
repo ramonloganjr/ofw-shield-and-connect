@@ -389,7 +389,7 @@ class BiometricService {
       }
 
       // Generate JWT tokens
-      const tokens = jwtService.generateTokenPair(user._id.toString(), user.phone);
+      const tokens = await jwtService.generateTokenPair(user._id.toString(), user.phone);
 
       logger.info(`Biometric login successful for phone: ${phone.slice(-4).padStart(phone.length, '*')}`);
 
