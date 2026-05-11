@@ -3,7 +3,7 @@
 A comprehensive safety and support platform designed for Overseas Filipino Workers (OFWs), providing emergency SOS features, secure communication, document management, financial tools, and community support.
 
 **Author:** Ramon Logan Jr.  
-**Email:** iam@ramonloganjr.com  
+**Email:** hello@ramonloganjr.com  
 **Website:** [www.ramonloganjr.com](https://www.ramonloganjr.com)  
 **LinkedIn:** [linkedin.com/in/ramon-logan-jr](https://www.linkedin.com/in/ramon-logan-jr/)
 
@@ -313,7 +313,7 @@ This project is dual-licensed:
 
 ## Support
 
-- **Email:** iam@ramonloganjr.com
+- **Email:** hello@ramonloganjr.com
 - **Website:** [www.ramonloganjr.com](https://www.ramonloganjr.com)
 - **LinkedIn:** [linkedin.com/in/ramon-logan-jr](https://www.linkedin.com/in/ramon-logan-jr/)
 
